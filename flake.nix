@@ -45,9 +45,10 @@
                 "--package"
                 name
               ];
-              env = {
-                TRIPBINDER_PACKAGED_FONT_PATH = "${pkgs.noto-fonts-cjk-sans}/share/fonts";
-              };
+              postInstall = ''
+                install -Dm644 crates/pdf/assets/OFL-NotoSansCJK.txt \
+                  "$out/share/licenses/${name}/OFL-NotoSansCJK.txt"
+              '';
               meta = {
                 inherit description;
                 homepage = "https://github.com/TripBinder/TripBinder";
@@ -107,7 +108,6 @@
               rustfmt
               rust-analyzer
             ];
-            TRIPBINDER_PDF_FONT = "${pkgs.noto-fonts-cjk-sans}/share/fonts";
           };
         }
       );

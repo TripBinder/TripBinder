@@ -11,6 +11,7 @@ thiserror = "2"
 url = "2"
 krilla = { version = "0.6", default-features = false, features = ["raster-images", "simple-text"] }
 parley = { version = "0.6", default-features = false, features = ["std"] }
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 
 [dev-dependencies]
 chrono = { version = "0.4", default-features = false, features = ["std"] }

@@ -1,5 +1,6 @@
-use std::{borrow::Cow, collections::HashMap, fs, path::Path};
+use std::{borrow::Cow, collections::HashMap, fs, io::Read, path::Path, sync::OnceLock};
 
+use flate2::read::GzDecoder;
 use krilla::{
     action::{Action, LinkAction},
     annotation::{LinkAnnotation, Target},
@@ -13,6 +14,7 @@ use krilla::{
     Document,
 };
 use parley::{
+    fontique::Blob,
     style::{FontFamily, FontStack, FontWeight, LineHeight, StyleProperty},
     FontContext, LayoutContext,
 };
@@ -350,28 +352,7 @@ fn load_fonts(path: Option<&Path>) -> Result<(FontContext, FontStack<'static>), 
             }
         }
     } else {
-        // The Rust renderer reads font files directly. Common system fonts are
-        // enough for the default Latin/CJK use case without a fontconfig service.
-        for path in [
-            "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-            "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-            "/usr/share/fonts/TTF/DejaVuSans.ttf",
-            "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-            "/System/Library/Fonts/PingFang.ttc",
-            "/System/Library/Fonts/Helvetica.ttc",
-        ] {
-            if let Ok(data) = fs::read(path) {
-                context.collection.register_fonts(data.into(), None);
-            }
-        }
-        if let Some(windows) = std::env::var_os("WINDIR") {
-            for font in ["msyh.ttc", "arial.ttf"] {
-                if let Ok(data) = fs::read(Path::new(&windows).join("Fonts").join(font)) {
-                    context.collection.register_fonts(data.into(), None);
-                }
-            }
-        }
+        context.collection.register_fonts(bundled_font()?, None);
     }
     let available = context
         .collection
@@ -405,6 +386,21 @@ fn load_fonts(path: Option<&Path>) -> Result<(FontContext, FontStack<'static>), 
         }
     }
     Ok((context, FontStack::List(Cow::Owned(families))))
+}
+
+fn bundled_font() -> Result<Blob<u8>, PdfError> {
+    static FONT: OnceLock<Result<Blob<u8>, String>> = OnceLock::new();
+    const COMPRESSED: &[u8] = include_bytes!("../assets/NotoSansCJKsc-Regular.otf.gz");
+
+    FONT.get_or_init(|| {
+        let mut font = Vec::new();
+        GzDecoder::new(COMPRESSED)
+            .read_to_end(&mut font)
+            .map(|_| font.into())
+            .map_err(|error| error.to_string())
+    })
+    .clone()
+    .map_err(|error| PdfError::Render(format!("could not read the bundled PDF font: {error}")))
 }
 
 fn register_directory(context: &mut FontContext, path: &Path) -> Result<(), PdfError> {

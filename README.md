@@ -193,7 +193,7 @@ For an MCP client that launches a local stdio process, use this configuration:
 ```
 
 From a checkout, use `nix build` to build both binaries, `nix flake check`
-to build and test the interfaces, and `nix develop` for Rust tooling and PDF fonts. Pin a Git tag or commit in GitHub flake URLs when
+to build and test the interfaces, and `nix develop` for Rust tooling. Pin a Git tag or commit in GitHub flake URLs when
 you need a specific release, for example
 `github:TripBinder/TripBinder/<commit>#tripbinder-mcp`.
 
@@ -261,10 +261,10 @@ To generate a PDF, call `trip_file_export_pdf` with
 `{"path":"kyoto.json","output":"kyoto.pdf"}`. Set `checklist_only` to
 `true` for the booking checklist alone. Confirmation numbers, booking notes
 and images are included only when their corresponding options are enabled.
-PDFs are rendered directly by TripBinder. Nix provides a CJK font with the
-package. With a Cargo build, TripBinder looks for common system fonts.
-Set `TRIPBINDER_PDF_FONT` to an OpenType/TrueType font file or directory to
-choose the fonts explicitly. Use a CJK font for Chinese text.
+PDFs are rendered directly by TripBinder. Both Cargo and Nix builds embed
+Noto Sans CJK SC, so export works without any system fonts. To choose a font
+explicitly, set `TRIPBINDER_PDF_FONT` to an OpenType/TrueType font file or
+directory. [Bundled font license](crates/pdf/assets/OFL-NotoSansCJK.txt).
 
 ### Terminal UI
 
@@ -296,4 +296,4 @@ export_trip_pdf(&trip, &PdfOptions::default(), output)?;
 ```
 
 Run `cargo test --workspace --all-features` for unit, example and integration
-tests. PDF tests use the same fonts as the interfaces.
+tests. PDF tests use the same embedded font as the interfaces by default.

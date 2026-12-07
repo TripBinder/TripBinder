@@ -52,8 +52,7 @@ impl Default for PdfOptions {
             include_validation: false,
             font_path: env::var_os("TRIPBINDER_PDF_FONT")
                 .filter(|value| !value.is_empty())
-                .map(PathBuf::from)
-                .or_else(|| option_env!("TRIPBINDER_PACKAGED_FONT_PATH").map(PathBuf::from)),
+                .map(PathBuf::from),
         }
     }
 }
@@ -62,7 +61,7 @@ impl Default for PdfOptions {
 pub enum PdfError {
     #[error("PDF file operation failed: {0}")]
     Io(#[from] io::Error),
-    #[error("no PDF fonts found; set TRIPBINDER_PDF_FONT to an OpenType/TrueType font or font directory")]
+    #[error("no usable fonts in the configured PDF font path; choose an OpenType/TrueType font or unset TRIPBINDER_PDF_FONT to use the bundled font")]
     NoFonts,
     #[error("the selected PDF font could not be embedded")]
     UnsupportedFont,

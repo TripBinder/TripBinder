@@ -198,11 +198,12 @@ fn trip_round_trip_preserves_travel_bookings_and_images() {
 }
 
 #[test]
-fn renders_public_and_private_pdfs() {
+fn renders_public_and_private_pdfs_with_bundled_font() {
     let (trip, ..) = itinerary();
     let trip = Trip::from_json(&trip.to_json().unwrap()).unwrap();
     let public = PdfOptions {
         include_validation: true,
+        font_path: None,
         ..PdfOptions::default()
     };
     let private = PdfOptions {
