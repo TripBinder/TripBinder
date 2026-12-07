@@ -1,0 +1,15 @@
+[package]
+name = "tripbinder-pdf"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+
+[dependencies]
+tripbinder = { path = "../.." }
+tempfile = "3"
+thiserror = "2"
+url = "2"
+
+[dev-dependencies]
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+image = { version = "0.25", default-features = false, features = ["png"] }

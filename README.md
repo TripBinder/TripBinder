@@ -1,12 +1,14 @@
-# trip-planner
+# TripBinder
 
-A dependency-free Rust library for building day-by-day travel itineraries,
-checking for overlapping activities, and tracking a trip budget.
+A Rust library for building travel itineraries, tracking a trip budget, and
+preparing a booking checklist. The provider and PDF crates are optional.
+The original `tripbinder::Trip` API is available for simple, single-day
+activities. Full itineraries use `tripbinder::journey::Trip`.
 
 ## Example
 
 ```rust
-use trip_planner::{Activity, Date, Trip};
+use tripbinder::{Activity, Date, Trip};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let day = Date::new(2027, 4, 10)?;
@@ -26,6 +28,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     assert_eq!(trip.budget_balance(), 23_500);
+    assert!(trip.validate().is_empty());
     Ok(())
 }
 ```
@@ -35,4 +38,130 @@ Times are local minutes from midnight. An activity can end at minute 1440
 touch at their endpoints. Use a single currency and express all amounts in
 integer minor units, such as cents. A negative balance indicates overspending.
 
+`Trip::validate()` checks trip dates, activity times, overlaps, and whether
+total cost fits in the supported range. It returns structured issues with
+dates and activity positions where applicable. An empty list means the
+itinerary passed validation.
+
 Run `cargo test` to check the library and the example.
+
+## Full itinerary
+
+```rust
+use chrono::{DateTime, NaiveDate};
+use tripbinder::journey::{
+    BookingConfirmation, BookingStatus, BookingTarget, Event, EventKind, Id,
+    Mode, Overnight, Place, RouteLeg, Timing, Trip,
+};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let departure = NaiveDate::from_ymd_opt(2027, 4, 10).unwrap();
+    let arrival = departure.succ_opt().unwrap();
+    let mut trip = Trip::new("京都旅行".into(), departure, arrival);
+    let flight = Id("outbound".into());
+    let airport = |name: &str| Place {
+        name: name.into(), coordinates: None, url: None, source: None,
+    };
+
+    let day = trip.days.entry(departure).or_default();
+    day.overnight = Some(Overnight::InTransit);
+    day.events.push(Event {
+        id: flight.clone(),
+        timing: Timing::Scheduled {
+            start: DateTime::parse_from_rfc3339("2027-04-10T22:00:00-07:00")?,
+            end: DateTime::parse_from_rfc3339("2027-04-11T23:00:00+09:00")?,
+        },
+        kind: EventKind::Route(RouteLeg {
+            mode: Mode::Flight,
+            origin: airport("SFO"),
+            destination: airport("KIX"),
+            service_number: Some("EX42".into()),
+            source: None,
+            estimated_seconds: None,
+            distance_meters: None,
+            geometry: None,
+            booking_url: None,
+            passengers: 1,
+            minimum_connection_minutes: None,
+        }),
+        notes: None,
+        estimated_cost: None,
+    });
+
+    assert_eq!(trip.booking_checklist()[0].status, BookingStatus::ToBook);
+    trip.set_booking(
+        Id("outbound ticket".into()),
+        [BookingTarget::Transport(flight)].into_iter().collect(),
+        BookingStatus::Booked,
+        BookingConfirmation {
+            confirmation_number: Some("EXAMPLE".into()),
+            ..BookingConfirmation::default()
+        },
+    )?;
+    assert!(trip.validate().is_empty());
+
+    let restored = Trip::from_json(&trip.to_json()?)?;
+    assert_eq!(restored.booking_checklist()[0].status, BookingStatus::Booked);
+    Ok(())
+}
+```
+
+Use stable IDs for events, stays and bookings. Each day contains events and
+may reference a lodging stay or mark that night as in transit or at home.
+A scheduled event stores both endpoint local times with their UTC offsets.
+Set them using the offsets that apply at those dates. Overlap checks use
+instants across all days. Set an incoming train or flight's minimum
+connection time when known. Empty days and undated times can be kept as
+drafts. Run `validate()` for structured errors and planning reminders.
+
+The checklist includes every stay and every train or flight. Group several
+legs by passing multiple targets to `set_booking`. Changed or removed
+targets are flagged for review and the original booking details remain
+available through `Booking::recorded_items()`. Check-in is inclusive and
+checkout is exclusive. Costs use minor units and are grouped by currency
+with no conversion.
+
+For attachments, construct a `BookingImage` from PNG or JPEG bytes and
+call `Trip::add_booking_image`. The JSON contains image bytes in Base64.
+Load a saved file through `Trip::from_json` to check its schema version and
+validate image data. API credentials and provider clients are supplied by
+the application outside the saved itinerary.
+
+## Optional providers
+
+Add `tripbinder-providers` from `crates/providers` and enable the features
+you need. The default feature is `links`.
+
+| Feature | Providers |
+| --- | --- |
+| `links` | Booking.com, Airbnb, Google Flights, Deutsche Bahn and Google Maps. Generates search links. The user selects the offer on the provider website and confirms it in the trip. Some websites may ask the user to restate search parameters. |
+| `osrm` | OpenStreetMap-based driving directions and duration/distance matrices. Provide the base URL for your OSRM instance and its matrix limit. |
+| `overpass` | OpenStreetMap restaurant and attraction discovery, and details by OSM ID. Provide an Overpass interpreter endpoint. Opening hours are returned as stored by OSM. |
+| `wikidata` | Enriches attractions that carry a Wikidata ID. Accepts a language code and returns a name, description and relevant links where available. |
+| `google-maps` | Google Routes directions and route matrices. Requires an API key and an enabled Routes API with billing. |
+| `google-places` | Google Places restaurant and attraction data. Requires an API key and an enabled Places API (New) with billing. |
+
+The async adapters use a caller-configured `reqwest::Client`. Use a client
+timeout and a descriptive user agent when calling public infrastructure.
+OpenStreetMap-based results come from © OpenStreetMap contributors. The
+`sources` module defines contracts for live lodging offers and scheduled
+transport search. The bundled Booking.com, Airbnb, Google Flights and
+Deutsche Bahn adapters generate links without partner access.
+
+## Printing
+
+Add `tripbinder-pdf` from `crates/pdf`, install Typst (tested on 0.13.1),
+and install Noto Sans CJK SC for Chinese text. The default export is A4
+with daily plans and a checklist. Choose `Scope::Checklist` for a concise
+printout. Enable confirmation numbers, booking notes or images individually.
+
+```ignore
+use tripbinder_pdf::{export_trip_pdf, PdfOptions};
+
+let output = std::fs::File::create("trip.pdf")?;
+export_trip_pdf(&trip, &PdfOptions::default(), output)?;
+```
+
+Run `cargo test --workspace --all-features` for unit, example and integration
+tests. To exercise actual PDF rendering with Typst on PATH, run
+`cargo test -p tripbinder-pdf --test export -- --ignored`.

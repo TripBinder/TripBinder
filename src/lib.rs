@@ -67,6 +67,40 @@ pub struct Activity {
     pub cost: u64,
 }
 
+impl Activity {
+    fn has_valid_time_range(&self) -> bool {
+        self.start < self.end && self.end <= 1440
+    }
+}
+
+/// A location in the current itinerary. The index is zero-based within the date.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ActivityLocation {
+    pub date: Date,
+    pub index: usize,
+}
+
+/// A problem found while validating a trip.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum ValidationIssue {
+    InvalidDateRange {
+        start: Date,
+        end: Date,
+    },
+    OutsideTrip {
+        date: Date,
+    },
+    InvalidTimeRange {
+        activity: ActivityLocation,
+    },
+    TimeConflict {
+        activity: ActivityLocation,
+        overlaps_with: ActivityLocation,
+    },
+    CostOverflow,
+}
+
 /// An itinerary spanning an inclusive date range.
 #[derive(Debug)]
 pub struct Trip {
@@ -98,7 +132,7 @@ impl Trip {
         if date < self.start || date > self.end {
             return Err(PlanError::OutsideTrip);
         }
-        if activity.start >= activity.end || activity.end > 1440 {
+        if !activity.has_valid_time_range() {
             return Err(PlanError::InvalidTimeRange);
         }
 
@@ -120,6 +154,58 @@ impl Trip {
             .insert(position, activity);
         self.total_cost = total_cost;
         Ok(())
+    }
+
+    /// Checks the entire itinerary offline. Each overlapping activity is
+    /// reported with one earlier activity it overlaps on the same date.
+    /// Empty days and adjacent activities are valid.
+    pub fn validate(&self) -> Vec<ValidationIssue> {
+        let mut issues = Vec::new();
+        if self.start > self.end {
+            issues.push(ValidationIssue::InvalidDateRange {
+                start: self.start,
+                end: self.end,
+            });
+        }
+
+        let mut total_cost = 0_u128;
+        for (date, day) in self.days() {
+            if date < self.start || date > self.end {
+                issues.push(ValidationIssue::OutsideTrip { date });
+            }
+
+            let mut scheduled = Vec::new();
+            for (index, activity) in day.iter().enumerate() {
+                total_cost += u128::from(activity.cost);
+                let location = ActivityLocation { date, index };
+                if activity.has_valid_time_range() {
+                    scheduled.push((location, activity));
+                } else {
+                    issues.push(ValidationIssue::InvalidTimeRange { activity: location });
+                }
+            }
+            scheduled.sort_by_key(|(_, activity)| activity.start);
+
+            let mut latest_end = None;
+            for (location, activity) in scheduled {
+                if let Some((end, previous)) = latest_end {
+                    if activity.start < end {
+                        issues.push(ValidationIssue::TimeConflict {
+                            activity: location,
+                            overlaps_with: previous,
+                        });
+                    }
+                    if activity.end <= end {
+                        continue;
+                    }
+                }
+                latest_end = Some((activity.end, location));
+            }
+        }
+        if total_cost > u128::from(u64::MAX) {
+            issues.push(ValidationIssue::CostOverflow);
+        }
+        issues
     }
 
     /// Returns the activities on a date in start-time order.
@@ -191,6 +277,43 @@ mod tests {
         assert_eq!(trip.activities_on(first)[0].start, 0);
         assert_eq!(trip.total_cost(), 30);
         assert_eq!(trip.budget_balance(), -10);
+        assert!(trip.validate().is_empty());
+    }
+
+    #[test]
+    fn validation_reports_multiple_issues_with_activity_locations() {
+        let first = Date::new(2027, 1, 1).unwrap();
+        let outside = Date::new(2027, 1, 2).unwrap();
+        let mut trip = Trip::new(first, first, 0).unwrap();
+        trip.days.insert(
+            outside,
+            vec![
+                activity(20, 30, 0),
+                activity(10, 50, u64::MAX),
+                activity(30, 40, 1),
+                activity(90, 80, 0),
+            ],
+        );
+        let at = |index| ActivityLocation {
+            date: outside,
+            index,
+        };
+        assert_eq!(
+            trip.validate(),
+            vec![
+                ValidationIssue::OutsideTrip { date: outside },
+                ValidationIssue::InvalidTimeRange { activity: at(3) },
+                ValidationIssue::TimeConflict {
+                    activity: at(0),
+                    overlaps_with: at(1),
+                },
+                ValidationIssue::TimeConflict {
+                    activity: at(2),
+                    overlaps_with: at(1),
+                },
+                ValidationIssue::CostOverflow,
+            ]
+        );
     }
 
     #[test]
@@ -214,3 +337,6 @@ mod tests {
         assert_eq!(trip.total_cost(), u64::MAX);
     }
 }
+
+pub mod journey;
+pub mod sources;
