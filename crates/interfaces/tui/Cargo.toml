@@ -1,0 +1,12 @@
+[package]
+name = "tripbinder-tui"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+description = "Terminal interface for TripBinder itineraries"
+
+[dependencies]
+tripbinder = { version = "0.1.0", path = "../../.." }
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+ratatui = { version = "0.29", features = ["unstable-rendered-line-info"] }
+crossterm = "0.28"

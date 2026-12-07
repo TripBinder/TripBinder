@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "name": "Kyoto weekend",
+  "start": "2027-04-10",
+  "end": "2027-04-12",
+  "days": {
+    "2027-04-10": {
+      "overnight": {"kind": "stay", "stay_id": "kyoto-hotel"},
+      "events": [
+        {
+          "id": "train-to-kyoto",
+          "timing": {"status": "scheduled", "start": "2027-04-10T09:00:00+09:00", "end": "2027-04-10T11:15:00+09:00"},
+          "kind": {"kind": "route", "details": {
+            "mode": "train",
+            "origin": {"name": "Tokyo Station"},
+            "destination": {"name": "Kyoto Station"},
+            "service_number": "Example 42",
+            "passengers": 1
+          }},
+          "estimated_cost": {"minor_units": 14500, "currency": "JPY"}
+        },
+        {
+          "id": "temple",
+          "timing": {"status": "scheduled", "start": "2027-04-10T15:00:00+09:00", "end": "2027-04-10T16:30:00+09:00"},
+          "kind": {"kind": "attraction", "details": {"place": {"name": "清水寺 · Kiyomizu-dera"}}}
+        }
+      ]
+    },
+    "2027-04-11": {
+      "overnight": {"kind": "stay", "stay_id": "kyoto-hotel"},
+      "events": [{
+        "id": "lunch",
+        "timing": {"status": "unscheduled"},
+        "kind": {"kind": "restaurant", "details": {"place": {"name": "Lunch in Nishiki Market"}, "cuisines": []}}
+      }]
+    }
+  },
+  "stays": {
+    "kyoto-hotel": {
+      "place": {"name": "Kyoto hotel", "url": "https://example.com"},
+      "check_in": "2027-04-10",
+      "check_out": "2027-04-12",
+      "rooms": 1,
+      "estimated_cost": {"minor_units": 26000, "currency": "JPY"}
+    }
+  },
+  "budget": {"minor_units": 60000, "currency": "JPY"},
+  "bookings": {},
+  "attachments": {}
+}

@@ -167,6 +167,59 @@ OpenStreetMap-based results come from © OpenStreetMap contributors. The
 transport search. The bundled Booking.com, Airbnb, Google Flights and
 Deutsche Bahn adapters generate links without partner access.
 
+## Interfaces
+
+Use the root `tripbinder` crate for the native Rust API. Protocol adapters
+live in `crates/interfaces` and depend on the core library.
+
+### MCP
+
+Build the stdio server with `cargo build -p tripbinder-mcp`. In a local MCP
+client, register the executable with a configuration like this:
+
+```json
+{
+  "mcpServers": {
+    "tripbinder": {
+      "command": "/absolute/path/to/tripbinder/target/debug/tripbinder-mcp"
+    }
+  }
+}
+```
+
+The server advertises these tools:
+
+| Tool | Purpose |
+| --- | --- |
+| `trip_create` | Create a trip from a name and inclusive date range. |
+| `trip_put_day`, `trip_put_stay` | Set a day's plan or add a lodging stay. |
+| `trip_put_booking` | Record booking details for existing stays or transport events. |
+| `trip_validate`, `trip_booking_checklist`, `trip_estimated_totals` | Inspect a trip. |
+| `trip_search_link` | Generate a lodging, scheduled transport or Google Maps link locally. |
+
+The client keeps the `trip` object returned by each write tool and passes it
+to the next tool. Dates use `YYYY-MM-DD`. Day events use the JSON shape
+serialized by the Rust API. For a night in the hotel with ID `kyoto-hotel`,
+send a day object such as `{"events":[],"overnight":{"kind":"stay","stay_id":"kyoto-hotel"}}`.
+The server holds no session state, writes no trip files, and makes no
+upstream search requests. PDF export is available through the Rust PDF
+crate.
+
+### Terminal UI
+
+Run the TUI in an interactive terminal. It reads the same JSON that the
+Rust and MCP interfaces use.
+
+```sh
+cargo run -p tripbinder-tui -- --demo
+cargo run -p tripbinder-tui -- path/to/trip.json
+```
+
+Switch between the itinerary, booking checklist, budget and validation
+with `1`–`4` or `Tab`. Use `←`/`→` to change days, `↑`/`↓` to scroll,
+`r` to reload the file and `q` to quit. The viewer leaves the JSON file
+untouched.
+
 ## Printing
 
 Add `tripbinder-pdf` from `crates/pdf`, install Typst (tested on 0.13.1),

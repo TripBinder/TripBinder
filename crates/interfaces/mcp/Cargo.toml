@@ -1,0 +1,20 @@
+[package]
+name = "tripbinder-mcp"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+description = "MCP interface to TripBinder itineraries"
+
+[dependencies]
+tripbinder = { version = "0.1.0", path = "../../.." }
+chrono = { version = "0.4", default-features = false, features = ["std", "serde"] }
+rmcp = { version = "3", features = ["transport-io"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt"] }
+schemars = "1"
+tripbinder-airbnb = { version = "0.1.0", path = "../../providers/lodging/airbnb" }
+tripbinder-booking = { version = "0.1.0", path = "../../providers/lodging/booking" }
+tripbinder-deutsche-bahn = { version = "0.1.0", path = "../../providers/transport/deutsche-bahn" }
+tripbinder-google-flights = { version = "0.1.0", path = "../../providers/transport/google-flights" }
+tripbinder-google-maps = { version = "0.1.0", path = "../../providers/routing/google-maps" }
