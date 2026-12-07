@@ -167,6 +167,7 @@ fn itinerary(app: &App) -> Vec<Line<'static>> {
     }
     for event in events {
         let (label, name) = match &event.kind {
+            EventKind::Rest => ("Break", "Rest".into()),
             EventKind::Restaurant(restaurant) => ("Restaurant", clean(&restaurant.place.name)),
             EventKind::Attraction(attraction) => ("Attraction", clean(&attraction.place.name)),
             EventKind::Route(leg) => (
@@ -212,22 +213,35 @@ fn bookings(trip: &Trip) -> Vec<Line<'static>> {
             |id| format!("{label} · {}", clean(&id.0)),
         );
         lines.push(Line::from(label).fg(color).bold());
+        if let Some(link) = &entry.booking_link {
+            lines.push(
+                Line::from(format!("{} · {}", clean(link.source()), clean(link.url()))).fg(ACCENT),
+            );
+        }
         for item in entry.items {
             let Some(details) = item.details else {
                 lines.push(Line::from("Booking item is missing."));
                 continue;
             };
-            let (summary, date, url) = match details {
+            let (summary, date) = match details {
                 BookingDetails::Stay {
                     name,
                     check_in,
                     check_out,
                     rooms,
-                    url,
+                    ..
                 } => (
                     clean(&name),
                     format!("{check_in} → {check_out} · {rooms} room(s)"),
-                    url,
+                ),
+                BookingDetails::AttractionPermit {
+                    name,
+                    date,
+                    timing: when,
+                    ..
+                } => (
+                    format!("Permit: {}", clean(&name)),
+                    format!("{date} · {}", timing(&when)),
                 ),
                 BookingDetails::Transport {
                     mode: kind,
@@ -236,7 +250,7 @@ fn bookings(trip: &Trip) -> Vec<Line<'static>> {
                     service_number,
                     timing: when,
                     passengers,
-                    url,
+                    ..
                 } => (
                     format!(
                         "{} {} → {}{}",
@@ -247,14 +261,10 @@ fn bookings(trip: &Trip) -> Vec<Line<'static>> {
                             .map_or_else(String::new, |number| format!(" · {}", clean(&number)))
                     ),
                     format!("{} · {passengers} passenger(s)", timing(&when)),
-                    url,
                 ),
             };
             lines.push(Line::from(summary));
             lines.push(Line::from(date).fg(MUTED));
-            if let Some(url) = url {
-                lines.push(Line::from(clean(&url)).fg(ACCENT));
-            }
         }
         lines.push(Line::from(""));
     }
@@ -349,8 +359,8 @@ fn timing(value: &Timing) -> String {
         Timing::Unscheduled => "Time undecided".into(),
         Timing::Scheduled { start, end } => format!(
             "{} → {}",
-            start.format("%m/%d %H:%M %:z"),
-            end.format("%m/%d %H:%M %:z")
+            start.format("%m/%d %H:%M:%S %:z"),
+            end.format("%m/%d %H:%M:%S %:z")
         ),
     }
 }

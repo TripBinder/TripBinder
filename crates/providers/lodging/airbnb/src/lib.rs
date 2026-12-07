@@ -7,6 +7,10 @@ use url::Url;
 pub struct Airbnb;
 
 impl LodgingSearchLink for Airbnb {
+    fn booking_source_id(&self) -> &str {
+        "airbnb"
+    }
+
     fn search_link(&self, request: &LodgingSearch) -> Result<String, SourceError> {
         let (adults, children) = occupancy(request)?;
         let mut url = Url::parse("https://www.airbnb.com/s/").expect("static URL");

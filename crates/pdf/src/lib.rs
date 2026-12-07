@@ -141,6 +141,7 @@ pub fn export_trip_pdf(
             line(&mut document, &format!("Overnight: {overnight}"));
             for event in &day.events {
                 let description = match &event.kind {
+                    EventKind::Rest => "Rest".into(),
                     EventKind::Restaurant(restaurant) => {
                         format!("Restaurant: {}", restaurant.place.name)
                     }
@@ -207,6 +208,10 @@ pub fn export_trip_pdf(
             .as_ref()
             .map_or_else(|| status.to_owned(), |id| format!("{status} · {}", id.0));
         heading(&mut document, 3, &label);
+        link(
+            &mut document,
+            entry.booking_link.as_ref().map(|link| link.url()),
+        );
         for item in entry.items {
             match item.details {
                 Some(BookingDetails::Stay {
@@ -214,11 +219,21 @@ pub fn export_trip_pdf(
                     check_in,
                     check_out,
                     rooms,
-                    url,
+                    ..
                 }) => {
                     let nights = (check_out - check_in).num_days();
                     line(&mut document, &format!("Lodging: {name} · {check_in} → {check_out} · {nights} night(s) · {rooms} room(s)"));
-                    link(&mut document, url.as_deref());
+                }
+                Some(BookingDetails::AttractionPermit {
+                    name,
+                    date,
+                    timing: when,
+                    ..
+                }) => {
+                    line(
+                        &mut document,
+                        &format!("Permit: {name} · {date} · {}", timing(&when)),
+                    );
                 }
                 Some(BookingDetails::Transport {
                     mode: transport,
@@ -227,7 +242,7 @@ pub fn export_trip_pdf(
                     service_number,
                     timing: schedule,
                     passengers,
-                    url,
+                    ..
                 }) => {
                     let service = service_number
                         .as_deref()
@@ -240,7 +255,6 @@ pub fn export_trip_pdf(
                         ),
                     );
                     line(&mut document, &timing(&schedule));
-                    link(&mut document, url.as_deref());
                 }
                 None => line(
                     &mut document,
@@ -299,6 +313,7 @@ pub fn export_trip_pdf(
             .values()
             .flat_map(|day| &day.events)
             .any(|event| match &event.kind {
+                EventKind::Rest => false,
                 EventKind::Restaurant(restaurant) => osm(&restaurant.place),
                 EventKind::Attraction(attraction) => osm(&attraction.place),
                 EventKind::Route(leg) => {
@@ -342,8 +357,8 @@ fn timing(value: &Timing) -> String {
         Timing::Unscheduled => "Time to be decided".into(),
         Timing::Scheduled { start, end } => format!(
             "{} → {}",
-            start.format("%Y-%m-%d %H:%M %:z"),
-            end.format("%Y-%m-%d %H:%M %:z")
+            start.format("%Y-%m-%d %H:%M:%S %:z"),
+            end.format("%Y-%m-%d %H:%M:%S %:z")
         ),
     }
 }

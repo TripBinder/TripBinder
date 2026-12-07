@@ -10,6 +10,10 @@ use url::Url;
 pub struct GoogleFlights;
 
 impl TransportSearchLink for GoogleFlights {
+    fn booking_source_id(&self) -> &str {
+        "google_flights"
+    }
+
     fn search_link(&self, request: &TransportSearch) -> Result<String, SourceError> {
         validate_transport(request, Mode::Flight)?;
         let mut url = Url::parse("https://www.google.com/travel/flights").expect("static URL");

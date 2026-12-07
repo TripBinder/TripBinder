@@ -114,12 +114,16 @@ instants across all days. Set an incoming train or flight's minimum
 connection time when known. Empty days and undated times can be kept as
 drafts. Run `validate()` for structured errors and planning reminders.
 
-The checklist includes every stay and every train or flight. Group several
-legs by passing multiple targets to `set_booking`. Changed or removed
-targets are flagged for review and the original booking details remain
+The checklist includes stays, flights, trains and other routes with a booking
+URL. Any existing route may also be tracked explicitly as a `transport`
+booking target. To track an attraction permit, create a booking for
+`{"kind":"attraction_permit","id":"fern-canyon"}` using the attraction event ID.
+Use `to_book` for a pending permit. Permit dates appear in both the TUI
+and PDF. A venue website may be kept as a reference on the attraction.
+Group multiple legs or permits by passing multiple targets to `set_booking`.
+Changed or removed targets are flagged for review, and original details remain
 available through `Booking::recorded_items()`. Check-in is inclusive and
-checkout is exclusive. Costs use minor units and are grouped by currency
-with no conversion.
+checkout is exclusive. Costs use minor units and are grouped by currency.
 
 For attachments, construct a `BookingImage` from PNG or JPEG bytes and
 call `Trip::add_booking_image`. The JSON contains image bytes in Base64.
@@ -226,10 +230,12 @@ For nested paths, the parent directory must already exist.
 | --- | --- |
 | `trip_file_create`, `trip_file_get` | Create a new JSON file or read the current trip and version from disk. |
 | `trip_file_put_day`, `trip_file_put_stay` | Update a day's plan or a lodging stay and save the file. |
-| `trip_file_put_booking` | Save booking details for existing stays or transport events. |
+| `trip_file_put_booking` | Save booking details for stays, route events or attraction permits. |
+| `trip_file_put_calculated_route` | Ask OSRM or Google Routes to compute and save a route event from its departure time. |
 | `trip_file_validate`, `trip_file_booking_checklist`, `trip_file_estimated_totals` | Inspect a saved trip. |
 | `trip_file_export_pdf` | Render a new PDF within the trip root. Supply `path` and `output`. |
 | `trip_search_link` | Generate a lodging, scheduled transport or Google Maps link locally. |
+| `trip_query_route` | Fetch directions and duration from a configured OSRM instance or Google Routes. |
 
 Writes lock a sibling `.json.lock` for the entire edit and atomically replace
 the JSON. The lock file remains on disk and the OS releases the lock when
@@ -265,6 +271,65 @@ PDFs are rendered directly by TripBinder. Both Cargo and Nix builds embed
 Noto Sans CJK SC, so export works without any system fonts. To choose a font
 explicitly, set `TRIPBINDER_PDF_FONT` to an OpenType/TrueType font file or
 directory. [Bundled font license](crates/pdf/assets/OFL-NotoSansCJK.txt).
+
+#### Provider-generated booking links
+
+Select a `booking_source` when recording a supported booking. For example,
+for a lodging stay with ID `kyoto-hotel`:
+
+```json
+{
+  "path": "kyoto.json",
+  "id": "kyoto-stay",
+  "targets": [{"kind": "stay", "id": "kyoto-hotel"}],
+  "status": "to_book",
+  "booking_source": {
+    "provider": "booking",
+    "rooms": [{"adults": 2, "children_ages": []}]
+  }
+}
+```
+
+Booking.com (`booking`) and Airbnb (`airbnb`) generate lodging search links
+from the stay's name, dates and guest counts. If `rooms` is omitted, the
+search uses one adult per room. Google Flights (`google_flights`) and
+Deutsche Bahn (`deutsche_bahn`) support one flight or train leg respectively.
+Provider-generated links appear under `booking_link` in the checklist and
+are used by the TUI and PDF. The saved link is locked to the booking details.
+If those details change, request a new link using the source. Items such as park permits can still be tracked when no
+source is available for them.
+
+#### Calculated route times
+
+Set `TRIPBINDER_OSRM_URL` to an OpenStreetMap-based OSRM endpoint for driving,
+or set `TRIPBINDER_GOOGLE_ROUTES_API_KEY` to use Google Routes. Google driving
+queries with a departure time use traffic-aware durations. OSRM provides
+driving estimates without live traffic. Lodging links currently open the
+provider's search page. Live room prices and inventory require an authorized
+lodging integration.
+
+Use `trip_file_put_calculated_route` to add or update a map-based leg, with
+a stable event ID, the two places and their coordinates, and an RFC 3339
+departure time. The server saves the provider duration and calculates the
+arrival. To change these values, request a new calculation. Day edits can keep
+an existing calculated leg or add unscheduled placeholders, and changing the
+calculated timing or metrics requires a provider call. Older schedules can
+still be opened. Validation flags their manually scheduled map routes for review.
+Train and flight ticket times remain editable as scheduled services.
+
+For a break, add a separate event to the day:
+
+```json
+{
+  "id": "stretch-break",
+  "kind": {"kind": "rest"},
+  "timing": {
+    "status": "scheduled",
+    "start": "2027-05-03T09:10:00-07:00",
+    "end": "2027-05-03T09:30:00-07:00"
+  }
+}
+```
 
 ### Terminal UI
 

@@ -4,12 +4,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
 
 use base64::{engine::general_purpose::STANDARD, Engine};
-use chrono::{DateTime, FixedOffset, NaiveDate, Utc};
+use chrono::{DateTime, FixedOffset, NaiveDate, TimeDelta, Utc};
 use image::{ImageFormat, ImageReader, Limits};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::sources::{Attraction, Restaurant, RouteGeometry, ScheduledLeg};
+use crate::sources::{
+    Attraction, LodgingSearch, LodgingSearchLink, Restaurant, RouteGeometry, ScheduledLeg,
+    SourceError, TransportSearch, TransportSearchLink,
+};
 
 pub const SCHEMA_VERSION: u32 = 1;
 const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
@@ -66,6 +69,16 @@ pub enum Mode {
     Flight,
 }
 
+impl Mode {
+    /// Modes whose schedule is calculated by a mapping provider.
+    pub fn uses_route_calculation(self) -> bool {
+        matches!(
+            self,
+            Self::Drive | Self::Walk | Self::Bicycle | Self::Transit
+        )
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RouteLeg {
@@ -90,6 +103,7 @@ pub enum EventKind {
     Restaurant(Restaurant),
     Attraction(Attraction),
     Route(RouteLeg),
+    Rest,
 }
 
 /// Local date and time plus UTC offset at each endpoint, as RFC 3339.
@@ -136,6 +150,29 @@ pub struct Event {
 }
 
 impl Event {
+    /// Set a map route's arrival using only its provider duration.
+    pub fn from_calculated_leg(
+        id: Id,
+        start: DateTime<FixedOffset>,
+        arrival_offset: Option<FixedOffset>,
+        leg: RouteLeg,
+    ) -> Result<Self, JourneyError> {
+        let duration = leg
+            .map_duration()
+            .ok_or(JourneyError::InvalidRouteCalculation)?;
+        let end = start
+            .checked_add_signed(duration)
+            .ok_or(JourneyError::InvalidRouteCalculation)?
+            .with_timezone(&arrival_offset.unwrap_or(*start.offset()));
+        Ok(Self {
+            id,
+            timing: Timing::Scheduled { start, end },
+            kind: EventKind::Route(leg),
+            notes: None,
+            estimated_cost: None,
+        })
+    }
+
     pub fn from_scheduled_leg(id: Id, candidate: ScheduledLeg) -> Self {
         Self {
             id,
@@ -144,6 +181,38 @@ impl Event {
             notes: None,
             estimated_cost: None,
         }
+    }
+}
+
+impl RouteLeg {
+    fn map_duration(&self) -> Option<TimeDelta> {
+        if !self.mode.uses_route_calculation()
+            || !self
+                .source
+                .as_ref()
+                .is_some_and(|source| matches!(source.provider.as_str(), "osrm" | "google-maps"))
+        {
+            return None;
+        }
+        TimeDelta::try_seconds(self.estimated_seconds?.try_into().ok()?)
+            .filter(|duration| !duration.is_zero())
+    }
+
+    fn same_calculation(&self, other: &Self) -> bool {
+        self.mode == other.mode
+            && self.origin.coordinates == other.origin.coordinates
+            && self.destination.coordinates == other.destination.coordinates
+            && self.source == other.source
+            && self.estimated_seconds == other.estimated_seconds
+            && self.distance_meters == other.distance_meters
+            && self.geometry == other.geometry
+    }
+
+    fn is_uncalculated(&self) -> bool {
+        self.source.is_none()
+            && self.estimated_seconds.is_none()
+            && self.distance_meters.is_none()
+            && self.geometry.is_none()
     }
 }
 
@@ -179,6 +248,7 @@ pub struct Stay {
 pub enum BookingTarget {
     Stay(Id),
     Transport(Id),
+    AttractionPermit(Id),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -201,6 +271,12 @@ pub enum BookingDetails {
         rooms: u16,
         url: Option<String>,
     },
+    AttractionPermit {
+        name: String,
+        date: NaiveDate,
+        timing: Timing,
+        url: Option<String>,
+    },
     Transport {
         mode: Mode,
         origin: String,
@@ -215,7 +291,12 @@ pub enum BookingDetails {
 impl BookingDetails {
     fn is_selected(&self) -> bool {
         match self {
-            Self::Stay { name, .. } => !name.trim().is_empty(),
+            Self::Stay { name, .. } | Self::AttractionPermit { name, .. } => {
+                !name.trim().is_empty()
+            }
+            Self::Transport { mode, url, .. } if !matches!(mode, Mode::Train | Mode::Flight) => {
+                url.as_ref().is_some_and(|url| !url.trim().is_empty())
+            }
             Self::Transport {
                 timing,
                 service_number,
@@ -230,9 +311,47 @@ impl BookingDetails {
     }
 }
 
+/// A reservation entry point returned by a booking source.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct BookingLink {
+    source: String,
+    url: String,
+}
+
+impl BookingLink {
+    pub fn from_lodging(
+        source: &impl LodgingSearchLink,
+        request: &LodgingSearch,
+    ) -> Result<Self, SourceError> {
+        Ok(Self {
+            source: source.booking_source_id().to_owned(),
+            url: source.search_link(request)?,
+        })
+    }
+
+    pub fn from_transport(
+        source: &impl TransportSearchLink,
+        request: &TransportSearch,
+    ) -> Result<Self, SourceError> {
+        Ok(Self {
+            source: source.booking_source_id().to_owned(),
+            url: source.search_link(request)?,
+        })
+    }
+
+    pub fn source(&self) -> &str {
+        &self.source
+    }
+    pub fn url(&self) -> &str {
+        &self.url
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct ChecklistEntry {
     pub booking_id: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub booking_link: Option<BookingLink>,
     pub status: BookingStatus,
     pub items: Vec<ChecklistItem>,
 }
@@ -258,6 +377,8 @@ pub struct Booking {
     targets: BTreeSet<BookingTarget>,
     status: BookingStatus,
     snapshots: Vec<ChecklistItem>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    booking_link: Option<BookingLink>,
     pub confirmation: BookingConfirmation,
     images: BTreeSet<u64>,
 }
@@ -395,10 +516,20 @@ pub enum JourneyError {
     InvalidBookingTarget,
     #[error("NeedsReview is computed from changed trip details")]
     InvalidBookingStatus,
+    #[error("the existing provider link cannot be overridden for unchanged booking details")]
+    BookingLinkOverride,
     #[error("attachment IDs exhausted")]
     AttachmentIdsExhausted,
     #[error("currency must be a three-letter uppercase code")]
     InvalidCurrency,
+    #[error("date is outside the itinerary")]
+    DayOutsideTrip,
+    #[error("route timing and metrics must come from a map calculation; use the calculated route tool and add a separate rest event for breaks")]
+    RouteOverride,
+    #[error("the route has no valid duration from OSRM or Google Routes")]
+    InvalidRouteCalculation,
+    #[error("event ID is already used by another event")]
+    RouteEventIdConflict,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -427,6 +558,105 @@ impl Trip {
             bookings: BTreeMap::new(),
             attachments: BTreeMap::new(),
         }
+    }
+
+    /// Replace a day while preserving existing map-route calculations and timing.
+    /// Unscheduled map-route placeholders can be edited without a provider call.
+    pub fn replace_day(&mut self, date: NaiveDate, day: DayPlan) -> Result<(), JourneyError> {
+        if date < self.start || date > self.end {
+            return Err(JourneyError::DayOutsideTrip);
+        }
+        let previous = self.days.get(&date);
+        for event in &day.events {
+            let new_leg = match &event.kind {
+                EventKind::Route(leg) if leg.mode.uses_route_calculation() => Some(leg),
+                _ => None,
+            };
+            let old_route = previous
+                .and_then(|day| day.events.iter().find(|old| old.id == event.id))
+                .and_then(|old| match &old.kind {
+                    EventKind::Route(leg) if leg.mode.uses_route_calculation() => Some((old, leg)),
+                    _ => None,
+                });
+            if let Some((old, leg)) = old_route {
+                let protected =
+                    !matches!(old.timing, Timing::Unscheduled) || !leg.is_uncalculated();
+                if protected {
+                    if !new_leg.is_some_and(|new| leg.same_calculation(new))
+                        || event.timing != old.timing
+                    {
+                        return Err(JourneyError::RouteOverride);
+                    }
+                    continue;
+                }
+            }
+            if new_leg.is_some_and(|leg| {
+                !leg.is_uncalculated() || !matches!(event.timing, Timing::Unscheduled)
+            }) {
+                return Err(JourneyError::RouteOverride);
+            }
+        }
+        self.days.insert(date, day);
+        Ok(())
+    }
+
+    /// Save a calculated leg, retaining booking metadata when refreshing an existing route.
+    pub fn save_calculated_leg(
+        &mut self,
+        id: Id,
+        start: DateTime<FixedOffset>,
+        arrival_offset: Option<FixedOffset>,
+        leg: RouteLeg,
+    ) -> Result<Timing, JourneyError> {
+        let mut event = Event::from_calculated_leg(id, start, arrival_offset, leg)?;
+        let timing = event.timing.clone();
+        let date = start.date_naive();
+        if date < self.start || date > self.end {
+            return Err(JourneyError::DayOutsideTrip);
+        }
+        let mut existing = self
+            .days
+            .iter()
+            .flat_map(|(&date, day)| {
+                day.events
+                    .iter()
+                    .enumerate()
+                    .map(move |(index, event)| (date, index, event))
+            })
+            .filter(|(_, _, old)| old.id == event.id);
+        let previous = existing.next();
+        if existing.next().is_some() {
+            return Err(JourneyError::RouteEventIdConflict);
+        }
+        if let Some((previous_date, index, previous)) = previous {
+            let (EventKind::Route(previous_leg), EventKind::Route(new_leg)) =
+                (&previous.kind, &mut event.kind)
+            else {
+                return Err(JourneyError::RouteEventIdConflict);
+            };
+            if !previous_leg.mode.uses_route_calculation() {
+                return Err(JourneyError::RouteEventIdConflict);
+            }
+            event.notes.clone_from(&previous.notes);
+            event.estimated_cost.clone_from(&previous.estimated_cost);
+            new_leg.booking_url.clone_from(&previous_leg.booking_url);
+            new_leg
+                .service_number
+                .clone_from(&previous_leg.service_number);
+            new_leg.passengers = previous_leg.passengers;
+            new_leg.minimum_connection_minutes = previous_leg.minimum_connection_minutes;
+            let previous_day = self
+                .days
+                .get_mut(&previous_date)
+                .expect("located route day");
+            if previous_date == date {
+                previous_day.events[index] = event;
+                return Ok(timing);
+            }
+            previous_day.events.remove(index);
+        }
+        self.days.entry(date).or_default().events.push(event);
+        Ok(timing)
     }
 
     pub fn to_json(&self) -> Result<String, JourneyError> {
@@ -460,6 +690,19 @@ impl Trip {
         status: BookingStatus,
         confirmation: BookingConfirmation,
     ) -> Result<(), JourneyError> {
+        self.set_booking_with_link(id, targets, status, confirmation, None)
+    }
+
+    /// Record a booking with the link returned by its booking provider.
+    /// An existing link is retained only while the target details are unchanged.
+    pub fn set_booking_with_link(
+        &mut self,
+        id: Id,
+        targets: BTreeSet<BookingTarget>,
+        status: BookingStatus,
+        confirmation: BookingConfirmation,
+        booking_link: Option<BookingLink>,
+    ) -> Result<(), JourneyError> {
         if status == BookingStatus::NeedsReview {
             return Err(JourneyError::InvalidBookingStatus);
         }
@@ -482,12 +725,25 @@ impl Trip {
             .bookings
             .get(&id)
             .map_or_else(BTreeSet::new, |booking| booking.images.clone());
+        let existing_link = self
+            .bookings
+            .get(&id)
+            .filter(|previous| previous.snapshots == snapshots)
+            .and_then(|previous| previous.booking_link.as_ref());
+        let booking_link = match (existing_link, booking_link) {
+            (Some(existing), Some(new)) if *existing != new => {
+                return Err(JourneyError::BookingLinkOverride)
+            }
+            (Some(existing), _) => Some(existing.clone()),
+            (None, supplied) => supplied,
+        };
         self.bookings.insert(
             id,
             Booking {
                 targets,
                 status,
                 snapshots,
+                booking_link,
                 confirmation,
                 images,
             },
@@ -572,11 +828,28 @@ impl Trip {
             };
             result.push(ChecklistEntry {
                 booking_id: Some(id.clone()),
+                booking_link: (current == booking.snapshots)
+                    .then(|| booking.booking_link.clone())
+                    .flatten(),
                 status,
                 items: current,
             });
         }
         for (target, details) in items {
+            // Other legs and attractions can be booked explicitly. Ordinary
+            // unticketed activities do not become pending booking tasks.
+            if !matches!(
+                &details,
+                BookingDetails::Stay { .. }
+                    | BookingDetails::Transport {
+                        mode: Mode::Train | Mode::Flight,
+                        ..
+                    }
+            ) && !matches!(&details,
+                BookingDetails::Transport { url: Some(url), .. } if !url.trim().is_empty()
+            ) {
+                continue;
+            }
             let status = if details.is_selected() {
                 BookingStatus::ToBook
             } else {
@@ -584,6 +857,7 @@ impl Trip {
             };
             result.push(ChecklistEntry {
                 booking_id: None,
+                booking_link: None,
                 status,
                 items: vec![ChecklistItem {
                     target,
@@ -628,7 +902,15 @@ impl Trip {
             }
         }
         for event in self.days.values().flat_map(|day| &day.events) {
-            if !paid_targets.contains(&BookingTarget::Transport(event.id.clone())) {
+            let target = match &event.kind {
+                EventKind::Route(_) => Some(BookingTarget::Transport(event.id.clone())),
+                EventKind::Attraction(_) => Some(BookingTarget::AttractionPermit(event.id.clone())),
+                EventKind::Restaurant(_) | EventKind::Rest => None,
+            };
+            if target
+                .as_ref()
+                .is_none_or(|target| !paid_targets.contains(target))
+            {
                 if let Some(cost) = &event.estimated_cost {
                     add(cost)?;
                 }
@@ -651,10 +933,10 @@ impl Trip {
                 },
             );
         }
-        for event in self.days.values().flat_map(|day| &day.events) {
-            if let EventKind::Route(leg) = &event.kind {
-                if matches!(leg.mode, Mode::Train | Mode::Flight) {
-                    items.insert(
+        for (&date, day) in &self.days {
+            for event in &day.events {
+                let (target, details) = match &event.kind {
+                    EventKind::Route(leg) => (
                         BookingTarget::Transport(event.id.clone()),
                         BookingDetails::Transport {
                             mode: leg.mode,
@@ -665,8 +947,19 @@ impl Trip {
                             passengers: leg.passengers,
                             url: leg.booking_url.clone(),
                         },
-                    );
-                }
+                    ),
+                    EventKind::Attraction(attraction) => (
+                        BookingTarget::AttractionPermit(event.id.clone()),
+                        BookingDetails::AttractionPermit {
+                            name: attraction.place.name.clone(),
+                            date,
+                            timing: event.timing.clone(),
+                            url: attraction.place.url.clone(),
+                        },
+                    ),
+                    EventKind::Restaurant(_) | EventKind::Rest => continue,
+                };
+                items.insert(target, details);
             }
         }
         items
@@ -708,6 +1001,8 @@ pub enum ValidationProblem {
     DayOutsideTrip,
     DuplicateEvent,
     Unscheduled,
+    RouteCalculationMissing,
+    RouteDurationMismatch,
     InvalidTiming,
     DepartureDayMismatch,
     ArrivalOutsideTrip,
@@ -789,6 +1084,25 @@ impl Trip {
                         report(Warning, Some(date), Some(event.id.clone()), Unscheduled)
                     }
                     Timing::Scheduled { start, end } => {
+                        if let EventKind::Route(leg) = &event.kind {
+                            if leg.mode.uses_route_calculation() {
+                                match leg.map_duration() {
+                                    None => report(
+                                        Warning,
+                                        Some(date),
+                                        Some(event.id.clone()),
+                                        RouteCalculationMissing,
+                                    ),
+                                    Some(duration) if end - start != duration => report(
+                                        Error,
+                                        Some(date),
+                                        Some(event.id.clone()),
+                                        RouteDurationMismatch,
+                                    ),
+                                    Some(_) => {}
+                                }
+                            }
+                        }
                         if start.date_naive() != date {
                             report(
                                 Error,
@@ -927,6 +1241,10 @@ impl std::fmt::Display for ValidationProblem {
                 DayOutsideTrip => "Day falls outside the trip",
                 DuplicateEvent => "Duplicate event identifier",
                 Unscheduled => "Event time is undecided",
+                RouteCalculationMissing => {
+                    "Route timing needs an OSRM or Google Routes calculation"
+                }
+                RouteDurationMismatch => "Route timing differs from the calculated duration",
                 InvalidTiming => "End time must follow the start time",
                 DepartureDayMismatch => "Event is on a different day from its local start",
                 ArrivalOutsideTrip => "Event arrival is after the trip end",

@@ -2295,6 +2295,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "fs2",
+ "reqwest",
  "rmcp",
  "schemars",
  "serde",
@@ -2309,6 +2310,7 @@ dependencies = [
  "tripbinder-deutsche-bahn",
  "tripbinder-google-flights",
  "tripbinder-google-maps",
+ "tripbinder-osrm",
  "tripbinder-pdf",
 ]
 

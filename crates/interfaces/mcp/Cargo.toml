@@ -21,5 +21,7 @@ tripbinder-airbnb = { version = "0.1.0", path = "../../providers/lodging/airbnb"
 tripbinder-booking = { version = "0.1.0", path = "../../providers/lodging/booking" }
 tripbinder-deutsche-bahn = { version = "0.1.0", path = "../../providers/transport/deutsche-bahn" }
 tripbinder-google-flights = { version = "0.1.0", path = "../../providers/transport/google-flights" }
-tripbinder-google-maps = { version = "0.1.0", path = "../../providers/routing/google-maps" }
+tripbinder-google-maps = { version = "0.1.0", path = "../../providers/routing/google-maps", features = ["routes"] }
 tripbinder-pdf = { version = "0.1.0", path = "../../pdf" }
+tripbinder-osrm = { version = "0.1.0", path = "../../providers/routing/osrm" }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-native-roots"] }

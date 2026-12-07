@@ -84,6 +84,10 @@ pub trait LodgingSource: Send + Sync {
 }
 
 pub trait LodgingSearchLink: Send + Sync {
+    fn booking_source_id(&self) -> &str {
+        "lodging"
+    }
+
     fn search_link(&self, request: &LodgingSearch) -> Result<String, SourceError>;
 }
 
@@ -270,5 +274,9 @@ pub trait ScheduledTransportSource: Send + Sync {
 }
 
 pub trait TransportSearchLink: Send + Sync {
+    fn booking_source_id(&self) -> &str {
+        "transport"
+    }
+
     fn search_link(&self, request: &TransportSearch) -> Result<String, SourceError>;
 }

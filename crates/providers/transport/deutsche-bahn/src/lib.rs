@@ -10,6 +10,10 @@ use url::Url;
 pub struct DeutscheBahn;
 
 impl TransportSearchLink for DeutscheBahn {
+    fn booking_source_id(&self) -> &str {
+        "deutsche_bahn"
+    }
+
     fn search_link(&self, request: &TransportSearch) -> Result<String, SourceError> {
         validate_transport(request, Mode::Train)?;
         let mut url = Url::parse("https://www.bahn.de/buchung/fahrplan/suche").expect("static URL");
