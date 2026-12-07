@@ -1,0 +1,6 @@
+[package]
+name = "trip-planner"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.87"
+description = "Build day-by-day travel itineraries and track a trip budget"
