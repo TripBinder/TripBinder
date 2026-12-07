@@ -12,6 +12,7 @@ use chrono::{Days, NaiveDate};
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::{DefaultTerminal, Frame};
 use tripbinder::journey::Trip;
+use tripbinder_pdf::{export_trip_pdf_file, PdfOptions, Scope};
 
 const HELP: &str = "Usage: tripbinder-tui <trip.json>\n       tripbinder-tui --demo";
 const DEMO: &str = include_str!("../demo.json");
@@ -99,6 +100,29 @@ impl App {
         }
     }
 
+    fn export_pdf(&mut self, scope: Scope) {
+        let Some(path) = &self.path else {
+            self.status = "Open a trip file to export a PDF".into();
+            return;
+        };
+        let output = match scope {
+            Scope::FullTrip => path.with_extension("pdf"),
+            Scope::Checklist => {
+                let mut name = path.file_stem().unwrap_or_default().to_owned();
+                name.push("-checklist.pdf");
+                path.with_file_name(name)
+            }
+        };
+        let options = PdfOptions {
+            scope,
+            ..PdfOptions::default()
+        };
+        self.status = match export_trip_pdf_file(&self.trip, &options, &output) {
+            Ok(()) => format!("Exported {}", output.display()),
+            Err(error) => format!("PDF export failed: {error}"),
+        };
+    }
+
     /// Returns false when the user asks to exit.
     fn handle_key(&mut self, key: KeyEvent) -> bool {
         if key.kind == KeyEventKind::Release {
@@ -129,6 +153,8 @@ impl App {
             KeyCode::Home => self.scroll = 0,
             KeyCode::End => self.scroll = self.max_scroll,
             KeyCode::Char('r') => self.reload(),
+            KeyCode::Char('p') => self.export_pdf(Scope::FullTrip),
+            KeyCode::Char('P') => self.export_pdf(Scope::Checklist),
             _ => {}
         }
         true

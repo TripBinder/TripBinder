@@ -70,7 +70,10 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame) {
     let source = if !app.status.is_empty() {
         clean(&app.status)
     } else if let Some(path) = &app.path {
-        format!("r Reload · {}", clean(&path.display().to_string()))
+        format!(
+            "r Reload · p PDF · P Checklist · {}",
+            clean(&path.display().to_string())
+        )
     } else {
         "Demo itinerary".into()
     };

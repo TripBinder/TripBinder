@@ -35,12 +35,14 @@ pub struct Page<T> {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RoomGuests {
     pub adults: u16,
     pub children_ages: Vec<u8>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct LodgingSearch {
     pub destination: String,
     pub center: Option<Coordinates>,
@@ -98,6 +100,7 @@ pub struct PlaceSearch {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Restaurant {
     pub place: Place,
     pub cuisines: Vec<String>,
@@ -108,6 +111,7 @@ pub struct Restaurant {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Attraction {
     pub place: Place,
     pub category: Option<String>,
@@ -131,6 +135,7 @@ pub trait AttractionSource: Send + Sync {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RouteRequest {
     pub origin: Coordinates,
     pub destination: Coordinates,
@@ -191,6 +196,7 @@ impl Route {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "format", content = "value", rename_all = "snake_case")]
 pub enum RouteGeometry {
     Coordinates(Vec<Coordinates>),
@@ -233,6 +239,7 @@ pub trait RouteSearchLink: Send + Sync {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TransportSearch {
     pub mode: Mode,
     pub origin: String,

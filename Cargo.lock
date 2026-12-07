@@ -355,6 +355,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "fs2"
+version = "0.4.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9564fc758e15025b46aa6643b1b77d047d1a56a1aea6e01002ac0c7026876213"
+dependencies = [
+ "libc",
+ "winapi",
+]
+
+[[package]]
 name = "futures"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1855,6 +1865,7 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "image",
+ "schemars",
  "serde",
  "serde_json",
  "thiserror",
@@ -1923,10 +1934,14 @@ name = "tripbinder-mcp"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "fs2",
  "rmcp",
  "schemars",
  "serde",
  "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror",
  "tokio",
  "tripbinder",
  "tripbinder-airbnb",
@@ -1934,6 +1949,7 @@ dependencies = [
  "tripbinder-deutsche-bahn",
  "tripbinder-google-flights",
  "tripbinder-google-maps",
+ "tripbinder-pdf",
 ]
 
 [[package]]
@@ -2007,6 +2023,7 @@ dependencies = [
  "crossterm",
  "ratatui",
  "tripbinder",
+ "tripbinder-pdf",
 ]
 
 [[package]]

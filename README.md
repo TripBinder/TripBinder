@@ -186,7 +186,7 @@ For an MCP client that launches a local stdio process, use this configuration:
   "mcpServers": {
     "tripbinder": {
       "command": "nix",
-      "args": ["run", "github:TripBinder/TripBinder#tripbinder-mcp"]
+      "args": ["run", "github:TripBinder/TripBinder#tripbinder-mcp", "--", "--trip-root", "/absolute/path/to/trips"]
     }
   }
 }
@@ -212,29 +212,58 @@ client, register the executable with a configuration like this:
 {
   "mcpServers": {
     "tripbinder": {
-      "command": "/absolute/path/to/tripbinder/target/debug/tripbinder-mcp"
+      "command": "/absolute/path/to/tripbinder/target/debug/tripbinder-mcp",
+      "args": ["--trip-root", "/absolute/path/to/trips"]
     }
   }
 }
 ```
 
-The server advertises these tools:
+Use `--trip-root` to select the directory that holds trips. Without it, the
+server uses its working directory. Pass relative paths such as `kyoto.json`.
+For nested paths, the parent directory must already exist.
 
 | Tool | Purpose |
 | --- | --- |
-| `trip_create` | Create a trip from a name and inclusive date range. |
-| `trip_put_day`, `trip_put_stay` | Set a day's plan or add a lodging stay. |
-| `trip_put_booking` | Record booking details for existing stays or transport events. |
-| `trip_validate`, `trip_booking_checklist`, `trip_estimated_totals` | Inspect a trip. |
+| `trip_file_create`, `trip_file_get` | Create a new JSON file or read the current trip and version from disk. |
+| `trip_file_put_day`, `trip_file_put_stay` | Update a day's plan or a lodging stay and save the file. |
+| `trip_file_put_booking` | Save booking details for existing stays or transport events. |
+| `trip_file_validate`, `trip_file_booking_checklist`, `trip_file_estimated_totals` | Inspect a saved trip. |
+| `trip_file_export_pdf` | Render a new PDF within the trip root. Supply `path` and `output`. |
 | `trip_search_link` | Generate a lodging, scheduled transport or Google Maps link locally. |
 
-The client keeps the `trip` object returned by each write tool and passes it
-to the next tool. Dates use `YYYY-MM-DD`. Day events use the JSON shape
-serialized by the Rust API. For a night in the hotel with ID `kyoto-hotel`,
-send a day object such as `{"events":[],"overnight":{"kind":"stay","stay_id":"kyoto-hotel"}}`.
-The server holds no session state, writes no trip files, and makes no
-upstream search requests. PDF export is available through the Rust PDF
-crate.
+Writes lock a sibling `.json.lock` for the entire edit and atomically replace
+the JSON. The lock file remains on disk and the OS releases the lock when
+the process closes it. An optional `expected_version` checks that the
+saved JSON still matches the last read. Supply the returned `version` when
+a change depends on what the client previously saw. Files can also be
+opened in the TUI. External writers that ignore the lock can still race.
+
+For example, call `trip_file_put_booking` with these arguments after creating
+the stay with ID `kyoto-hotel`:
+
+```json
+{
+  "path": "kyoto.json",
+  "id": "hotel-reservation",
+  "targets": [{"kind": "stay", "id": "kyoto-hotel"}],
+  "status": "booked",
+  "confirmation": {
+    "notes": ["Late check-in confirmed"]
+  }
+}
+```
+
+`confirmation.notes` is an array of strings and can be omitted. The original
+in-memory tools remain available for callers that pass a complete `trip`
+object with every request.
+
+To generate a PDF, call `trip_file_export_pdf` with
+`{"path":"kyoto.json","output":"kyoto.pdf"}`. Set `checklist_only` to
+`true` for the booking checklist alone. Confirmation numbers, booking notes
+and images are included only when their corresponding options are enabled.
+PDF export requires Typst and, for Chinese text, a CJK font. The Nix
+packages supply both.
 
 ### Terminal UI
 
@@ -248,8 +277,10 @@ cargo run -p tripbinder-tui -- path/to/trip.json
 
 Switch between the itinerary, booking checklist, budget and validation
 with `1`–`4` or `Tab`. Use `←`/`→` to change days, `↑`/`↓` to scroll,
-`r` to reload the file and `q` to quit. The viewer leaves the JSON file
-untouched.
+`r` to reload the file and `q` to quit. Press `p` to export a full PDF beside the JSON file or `P` for the booking
+checklist alone. The viewer leaves the JSON and any existing PDF untouched.
+With a Cargo build, install Typst and a CJK font for Chinese text. The Nix
+packages already supply both.
 
 ## Printing
 

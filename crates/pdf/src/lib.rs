@@ -1,6 +1,12 @@
 //! Offline, printable PDF export using the Typst command-line renderer.
 
-use std::{collections::BTreeSet, fmt::Write as _, fs, io, path::PathBuf, process::Command};
+use std::{
+    collections::BTreeSet,
+    fmt::Write as _,
+    fs, io,
+    path::{Path, PathBuf},
+    process::Command,
+};
 
 use thiserror::Error;
 use tripbinder::journey::{
@@ -58,6 +64,34 @@ pub enum PdfError {
     Render(String),
     #[error("booking references missing attachment {0}")]
     MissingAttachment(u64),
+}
+
+/// Writes a new PDF file without overwriting an existing path. A failed render leaves no output.
+pub fn export_trip_pdf_file(
+    trip: &Trip,
+    options: &PdfOptions,
+    path: &Path,
+) -> Result<(), PdfError> {
+    let parent = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    match fs::symlink_metadata(path) {
+        Ok(_) => {
+            return Err(
+                io::Error::new(io::ErrorKind::AlreadyExists, "PDF file already exists").into(),
+            )
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
+    }
+    let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
+    export_trip_pdf(trip, options, temporary.as_file_mut())?;
+    temporary.as_file().sync_all()?;
+    temporary
+        .persist_noclobber(path)
+        .map_err(|error| error.error)?;
+    Ok(())
 }
 
 /// Renders to a temporary PDF, then copies the completed document to output.

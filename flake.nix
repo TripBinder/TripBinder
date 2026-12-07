@@ -45,6 +45,12 @@
                 "--package"
                 name
               ];
+              nativeBuildInputs = [ pkgs.makeWrapper ];
+              postInstall = ''
+                wrapProgram "$out/bin/${name}" \
+                  --prefix PATH : "${pkgs.lib.makeBinPath [ pkgs.typst ]}" \
+                  --prefix TYPST_FONT_PATHS : "${pkgs.noto-fonts-cjk-sans}/share/fonts"
+              '';
               meta = {
                 inherit description;
                 homepage = "https://github.com/TripBinder/TripBinder";

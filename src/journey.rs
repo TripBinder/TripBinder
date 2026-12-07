@@ -15,9 +15,11 @@ pub const SCHEMA_VERSION: u32 = 1;
 const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Id(pub String);
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Coordinates {
     pub latitude: f64,
     pub longitude: f64,
@@ -30,12 +32,14 @@ impl Coordinates {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SourceRef {
     pub provider: String,
     pub external_id: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Place {
     pub name: String,
     pub coordinates: Option<Coordinates>,
@@ -44,12 +48,14 @@ pub struct Place {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Money {
     pub minor_units: u64,
     pub currency: String,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Mode {
     Drive,
@@ -61,6 +67,7 @@ pub enum Mode {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RouteLeg {
     pub mode: Mode,
     pub origin: Place,
@@ -77,6 +84,7 @@ pub struct RouteLeg {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "kind", content = "details", rename_all = "snake_case")]
 pub enum EventKind {
     Restaurant(Restaurant),
@@ -86,6 +94,7 @@ pub enum EventKind {
 
 /// Local date and time plus UTC offset at each endpoint, as RFC 3339.
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum Timing {
     Unscheduled,
@@ -117,6 +126,7 @@ impl PartialEq for Timing {
 impl Eq for Timing {}
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Event {
     pub id: Id,
     pub timing: Timing,
@@ -138,6 +148,7 @@ impl Event {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "kind", content = "stay_id", rename_all = "snake_case")]
 pub enum Overnight {
     Stay(Id),
@@ -146,12 +157,14 @@ pub enum Overnight {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DayPlan {
     pub events: Vec<Event>,
     pub overnight: Option<Overnight>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Stay {
     pub place: Place,
     pub check_in: NaiveDate,
@@ -161,6 +174,7 @@ pub struct Stay {
 }
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "kind", content = "id", rename_all = "snake_case")]
 pub enum BookingTarget {
     Stay(Id),
@@ -230,9 +244,12 @@ pub struct ChecklistItem {
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct BookingConfirmation {
     pub confirmation_number: Option<String>,
     pub paid: Option<Money>,
+    /// Booking notes, one string per entry.
+    #[serde(default)]
     pub notes: Vec<String>,
 }
 
