@@ -291,7 +291,7 @@ impl TripBinderServer {
     }
 
     #[tool(
-        description = "Export a printable PDF from a trip JSON file using Typst. The output must be a new file."
+        description = "Export a printable PDF from a trip JSON file. The output must be a new file."
     )]
     async fn trip_file_export_pdf(
         &self,

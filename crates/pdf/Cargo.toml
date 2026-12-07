@@ -9,6 +9,8 @@ tripbinder = { path = "../.." }
 tempfile = "3"
 thiserror = "2"
 url = "2"
+krilla = { version = "0.6", default-features = false, features = ["raster-images", "simple-text"] }
+parley = { version = "0.6", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 chrono = { version = "0.4", default-features = false, features = ["std"] }

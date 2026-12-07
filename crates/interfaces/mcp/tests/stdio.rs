@@ -275,7 +275,6 @@ fn file_tools_advertise_nested_schemas_and_save_across_clients() {
 }
 
 #[test]
-#[ignore = "requires Typst on PATH"]
 fn file_tool_exports_a_pdf_without_overwriting() {
     let root = tempfile::tempdir().unwrap();
     let mut client = Client::open(root.path());

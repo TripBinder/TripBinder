@@ -9,7 +9,7 @@ use tripbinder::{
     },
     sources::Attraction,
 };
-use tripbinder_pdf::{export_trip_pdf, PdfOptions, Scope};
+use tripbinder_pdf::{export_trip_pdf, export_trip_pdf_file, PdfError, PdfOptions, Scope};
 
 fn place(name: &str) -> Place {
     Place {
@@ -198,13 +198,10 @@ fn trip_round_trip_preserves_travel_bookings_and_images() {
 }
 
 #[test]
-#[ignore = "requires Typst and Noto Sans CJK; invoke explicitly"]
 fn renders_public_and_private_pdfs() {
     let (trip, ..) = itinerary();
     let trip = Trip::from_json(&trip.to_json().unwrap()).unwrap();
-    let typst = std::env::var_os("TRIP_TEST_TYPST").map_or_else(|| "typst".into(), Into::into);
     let public = PdfOptions {
-        typst,
         include_validation: true,
         ..PdfOptions::default()
     };
@@ -227,4 +224,21 @@ fn renders_public_and_private_pdfs() {
             .unwrap();
         }
     }
+}
+
+#[test]
+fn missing_font_reports_the_path_and_leaves_no_pdf() {
+    let (trip, ..) = itinerary();
+    let directory = tempfile::tempdir().unwrap();
+    let missing = directory.path().join("missing-font.ttf");
+    let output = directory.path().join("trip.pdf");
+    let options = PdfOptions {
+        font_path: Some(missing.clone()),
+        ..PdfOptions::default()
+    };
+
+    let error = export_trip_pdf_file(&trip, &options, &output).unwrap_err();
+    assert!(matches!(&error, PdfError::FontFile { path, .. } if path == &missing));
+    assert!(error.to_string().contains("missing-font.ttf"));
+    assert!(!output.exists());
 }

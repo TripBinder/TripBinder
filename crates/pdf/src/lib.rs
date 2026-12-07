@@ -1,17 +1,19 @@
-//! Offline, printable PDF export using the Typst command-line renderer.
+//! Offline, printable PDF export rendered in-process.
+
+mod render;
 
 use std::{
     collections::BTreeSet,
-    fmt::Write as _,
-    fs, io,
+    env, fs, io,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use thiserror::Error;
 use tripbinder::journey::{
     BookingDetails, BookingStatus, EventKind, Mode, Overnight, Timing, Trip,
 };
+
+use render::Block;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum Paper {
@@ -35,7 +37,7 @@ pub struct PdfOptions {
     pub include_booking_notes: bool,
     pub include_images: bool,
     pub include_validation: bool,
-    pub typst: PathBuf,
+    /// Optional OpenType/TrueType font file or directory of fonts.
     pub font_path: Option<PathBuf>,
 }
 
@@ -48,8 +50,10 @@ impl Default for PdfOptions {
             include_booking_notes: false,
             include_images: false,
             include_validation: false,
-            typst: "typst".into(),
-            font_path: None,
+            font_path: env::var_os("TRIPBINDER_PDF_FONT")
+                .filter(|value| !value.is_empty())
+                .map(PathBuf::from)
+                .or_else(|| option_env!("TRIPBINDER_PACKAGED_FONT_PATH").map(PathBuf::from)),
         }
     }
 }
@@ -58,9 +62,17 @@ impl Default for PdfOptions {
 pub enum PdfError {
     #[error("PDF file operation failed: {0}")]
     Io(#[from] io::Error),
-    #[error("could not start Typst: {0}")]
-    StartRenderer(io::Error),
-    #[error("Typst could not render the trip: {0}")]
+    #[error("no PDF fonts found; set TRIPBINDER_PDF_FONT to an OpenType/TrueType font or font directory")]
+    NoFonts,
+    #[error("the selected PDF font could not be embedded")]
+    UnsupportedFont,
+    #[error("could not load PDF font {path}: {source}")]
+    FontFile {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("could not render the PDF: {0}")]
     Render(String),
     #[error("booking references missing attachment {0}")]
     MissingAttachment(u64),
@@ -94,26 +106,13 @@ pub fn export_trip_pdf_file(
     Ok(())
 }
 
-/// Renders to a temporary PDF, then copies the completed document to output.
+/// Renders the complete PDF before writing it to output.
 pub fn export_trip_pdf(
     trip: &Trip,
     options: &PdfOptions,
     mut output: impl io::Write,
 ) -> Result<(), PdfError> {
-    let temp = tempfile::tempdir()?;
-    let mut document = String::new();
-    let paper = match options.paper {
-        Paper::A4 => "a4",
-        Paper::Letter => "us-letter",
-    };
-    writeln!(
-        document,
-        "#set page(\"{paper}\", margin: 18mm, numbering: \"1\")"
-    )
-    .unwrap();
-    document
-        .push_str("#set text(font: (\"Noto Sans CJK SC\", \"Libertinus Serif\"), size: 10.5pt)\n");
-    document.push_str("#set par(leading: 0.64em)\n");
+    let mut document = Vec::new();
     heading(&mut document, 1, &trip.name);
     line(&mut document, &format!("{} – {}", trip.start, trip.end));
 
@@ -266,10 +265,11 @@ pub fn export_trip_pdf(
                     let image = trip
                         .image(image_id)
                         .ok_or(PdfError::MissingAttachment(image_id))?;
-                    let filename = format!("{image_id}.{}", image.kind().extension());
-                    fs::write(temp.path().join(&filename), image.bytes())?;
-                    writeln!(document, "#figure(box(width: 100%, height: 135mm, image(\"{filename}\", width: 100%, height: 100%, fit: \"contain\")), caption: text({}))",
-                        literal(image.caption.as_deref().unwrap_or(&image.filename))).unwrap();
+                    document.push(Block::Image {
+                        bytes: image.bytes(),
+                        kind: image.kind(),
+                        caption: image.caption.as_deref().unwrap_or(&image.filename),
+                    });
                 }
             }
         }
@@ -311,27 +311,19 @@ pub fn export_trip_pdf(
                 }
             })
     {
-        document.push_str("#par(link(\"https://www.openstreetmap.org/copyright\", [© OpenStreetMap contributors]))\n");
+        linked_line(
+            &mut document,
+            "© OpenStreetMap contributors",
+            "https://www.openstreetmap.org/copyright",
+        );
     }
-    let source = temp.path().join("trip.typ");
-    let pdf = temp.path().join("trip.pdf");
-    fs::write(&source, document)?;
-    let mut command = Command::new(&options.typst);
-    command.arg("compile").arg("--root").arg(temp.path());
-    if let Some(path) = &options.font_path {
-        command.arg("--font-path").arg(path);
-    }
-    let result = command
-        .arg(source)
-        .arg(&pdf)
-        .output()
-        .map_err(PdfError::StartRenderer)?;
-    if !result.status.success() {
-        return Err(PdfError::Render(
-            String::from_utf8_lossy(&result.stderr).into_owned(),
-        ));
-    }
-    io::copy(&mut fs::File::open(pdf)?, &mut output)?;
+    let bytes = render::render(
+        &trip.name,
+        options.paper,
+        options.font_path.as_deref(),
+        document,
+    )?;
+    output.write_all(&bytes)?;
     Ok(())
 }
 
@@ -357,44 +349,30 @@ fn timing(value: &Timing) -> String {
     }
 }
 
-fn literal(value: &str) -> String {
-    let mut result = String::from("\"");
-    for ch in value.chars() {
-        match ch {
-            '\\' => result.push_str("\\\\"),
-            '"' => result.push_str("\\\""),
-            '\n' => result.push_str("\\n"),
-            '\r' | '\t' => result.push(' '),
-            ch if ch.is_control() => {}
-            ch => result.push(ch),
-        }
-    }
-    result.push('"');
-    result
+fn line(document: &mut Vec<Block<'_>>, value: &str) {
+    heading(document, 0, value);
 }
 
-fn line(document: &mut String, value: &str) {
-    writeln!(document, "#par(text({}))", literal(value)).unwrap();
+fn heading(document: &mut Vec<Block<'_>>, level: u8, value: &str) {
+    document.push(Block::Text {
+        value: value.to_owned(),
+        level,
+        link: None,
+    });
 }
 
-fn heading(document: &mut String, level: u8, value: &str) {
-    writeln!(
-        document,
-        "#heading(level: {level}, text({}))",
-        literal(value)
-    )
-    .unwrap();
+fn linked_line(document: &mut Vec<Block<'_>>, value: &str, url: &str) {
+    document.push(Block::Text {
+        value: value.to_owned(),
+        level: 0,
+        link: Some(url.to_owned()),
+    });
 }
 
-fn link(document: &mut String, value: Option<&str>) {
+fn link(document: &mut Vec<Block<'_>>, value: Option<&str>) {
     if let Some(url) = value.and_then(|value| url::Url::parse(value).ok()) {
         if matches!(url.scheme(), "https" | "http") {
-            writeln!(
-                document,
-                "#par(link({}, [Open booking link]))",
-                literal(url.as_str())
-            )
-            .unwrap();
+            linked_line(document, "Open booking link", url.as_str());
         }
     }
 }

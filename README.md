@@ -193,8 +193,7 @@ For an MCP client that launches a local stdio process, use this configuration:
 ```
 
 From a checkout, use `nix build` to build both binaries, `nix flake check`
-to build and test the interfaces, and `nix develop` for Rust tooling and
-Typst with Chinese fonts. Pin a Git tag or commit in GitHub flake URLs when
+to build and test the interfaces, and `nix develop` for Rust tooling and PDF fonts. Pin a Git tag or commit in GitHub flake URLs when
 you need a specific release, for example
 `github:TripBinder/TripBinder/<commit>#tripbinder-mcp`.
 
@@ -262,8 +261,10 @@ To generate a PDF, call `trip_file_export_pdf` with
 `{"path":"kyoto.json","output":"kyoto.pdf"}`. Set `checklist_only` to
 `true` for the booking checklist alone. Confirmation numbers, booking notes
 and images are included only when their corresponding options are enabled.
-PDF export requires Typst and, for Chinese text, a CJK font. The Nix
-packages supply both.
+PDFs are rendered directly by TripBinder. Nix provides a CJK font with the
+package. With a Cargo build, TripBinder looks for common system fonts.
+Set `TRIPBINDER_PDF_FONT` to an OpenType/TrueType font file or directory to
+choose the fonts explicitly. Use a CJK font for Chinese text.
 
 ### Terminal UI
 
@@ -279,13 +280,11 @@ Switch between the itinerary, booking checklist, budget and validation
 with `1`–`4` or `Tab`. Use `←`/`→` to change days, `↑`/`↓` to scroll,
 `r` to reload the file and `q` to quit. Press `p` to export a full PDF beside the JSON file or `P` for the booking
 checklist alone. The viewer leaves the JSON and any existing PDF untouched.
-With a Cargo build, install Typst and a CJK font for Chinese text. The Nix
-packages already supply both.
+The same font configuration applies to the TUI.
 
 ## Printing
 
-Add `tripbinder-pdf` from `crates/pdf`, install Typst (tested on 0.13.1),
-and install Noto Sans CJK SC for Chinese text. The default export is A4
+Add `tripbinder-pdf` from `crates/pdf`. Set `PdfOptions::font_path` to select a font file or directory from Rust. The default export is A4
 with daily plans and a checklist. Choose `Scope::Checklist` for a concise
 printout. Enable confirmation numbers, booking notes or images individually.
 
@@ -297,5 +296,4 @@ export_trip_pdf(&trip, &PdfOptions::default(), output)?;
 ```
 
 Run `cargo test --workspace --all-features` for unit, example and integration
-tests. To exercise actual PDF rendering with Typst on PATH, run
-`cargo test -p tripbinder-pdf --test export -- --ignored`.
+tests. PDF tests use the same fonts as the interfaces.
