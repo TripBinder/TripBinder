@@ -167,6 +167,37 @@ OpenStreetMap-based results come from © OpenStreetMap contributors. The
 transport search. The bundled Booking.com, Airbnb, Google Flights and
 Deutsche Bahn adapters generate links without partner access.
 
+## Nix
+
+The flake provides `tripbinder-tui` and `tripbinder-mcp` on x86-64 Linux,
+ARM64 Linux and Apple Silicon macOS. The default package includes both programs.
+The default app starts the TUI.
+
+```sh
+nix run github:TripBinder/TripBinder -- --demo
+nix run github:TripBinder/TripBinder#tripbinder-tui -- path/to/trip.json
+nix profile install github:TripBinder/TripBinder
+```
+
+For an MCP client that launches a local stdio process, use this configuration:
+
+```json
+{
+  "mcpServers": {
+    "tripbinder": {
+      "command": "nix",
+      "args": ["run", "github:TripBinder/TripBinder#tripbinder-mcp"]
+    }
+  }
+}
+```
+
+From a checkout, use `nix build` to build both binaries, `nix flake check`
+to build and test the interfaces, and `nix develop` for Rust tooling and
+Typst with Chinese fonts. Pin a Git tag or commit in GitHub flake URLs when
+you need a specific release, for example
+`github:TripBinder/TripBinder/<commit>#tripbinder-mcp`.
+
 ## Interfaces
 
 Use the root `tripbinder` crate for the native Rust API. Protocol adapters
