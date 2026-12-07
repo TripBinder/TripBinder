@@ -1,0 +1,14 @@
+[package]
+name = "tripbinder-provider-support"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+
+[features]
+http = ["dep:reqwest", "dep:serde_json", "dep:url"]
+
+[dependencies]
+tripbinder = { path = "../../..", version = "0.1.0" }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-native-roots"], optional = true }
+serde_json = { version = "1", optional = true }
+url = { version = "2", optional = true }

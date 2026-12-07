@@ -1,0 +1,10 @@
+[package]
+name = "tripbinder-deutsche-bahn"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+
+[dependencies]
+tripbinder = { path = "../../../..", version = "0.1.0" }
+tripbinder-provider-support = { path = "../../support", version = "0.1.0" }
+url = "2"

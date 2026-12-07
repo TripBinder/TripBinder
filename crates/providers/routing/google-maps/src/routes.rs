@@ -8,7 +8,7 @@ use tripbinder::{
     },
 };
 
-use crate::http::{coordinates, json, malformed};
+use tripbinder_provider_support::http::{coordinates, json, malformed};
 
 pub struct GoogleRoutes {
     client: Client,

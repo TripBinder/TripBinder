@@ -9,7 +9,7 @@ use tripbinder::{
 };
 use url::Url;
 
-use crate::http::{coordinates, endpoint, json, malformed};
+use tripbinder_provider_support::http::{coordinates, endpoint, json, malformed};
 
 pub struct Overpass {
     client: Client,

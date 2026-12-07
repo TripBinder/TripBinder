@@ -2,7 +2,7 @@ use reqwest::Client;
 use tripbinder::sources::{Attraction, SourceError};
 use url::Url;
 
-use crate::http::{endpoint, json, malformed};
+use tripbinder_provider_support::http::{endpoint, json, malformed};
 
 pub struct Wikidata {
     client: Client,

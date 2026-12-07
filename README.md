@@ -129,17 +129,36 @@ the application outside the saved itinerary.
 
 ## Optional providers
 
-Add `tripbinder-providers` from `crates/providers` and enable the features
-you need. The default feature is `links`.
+Add the provider crates your application needs. They are grouped by function
+under `crates/providers`. Each has its own Cargo manifest.
 
-| Feature | Providers |
-| --- | --- |
-| `links` | Booking.com, Airbnb, Google Flights, Deutsche Bahn and Google Maps. Generates search links. The user selects the offer on the provider website and confirms it in the trip. Some websites may ask the user to restate search parameters. |
-| `osrm` | OpenStreetMap-based driving directions and duration/distance matrices. Provide the base URL for your OSRM instance and its matrix limit. |
-| `overpass` | OpenStreetMap restaurant and attraction discovery, and details by OSM ID. Provide an Overpass interpreter endpoint. Opening hours are returned as stored by OSM. |
-| `wikidata` | Enriches attractions that carry a Wikidata ID. Accepts a language code and returns a name, description and relevant links where available. |
-| `google-maps` | Google Routes directions and route matrices. Requires an API key and an enabled Routes API with billing. |
-| `google-places` | Google Places restaurant and attraction data. Requires an API key and an enabled Places API (New) with billing. |
+| Function | Crate | Capability |
+| --- | --- | --- |
+| Lodging | `tripbinder-booking`, `tripbinder-airbnb` | Booking.com and Airbnb search links. |
+| Scheduled transport | `tripbinder-google-flights`, `tripbinder-deutsche-bahn` | Flight and train search links. |
+| Routing | `tripbinder-google-maps` | Google Maps directions links by default. Enable `routes` for directions and matrices using the Google Routes API. |
+| Routing | `tripbinder-osrm` | OpenStreetMap-based driving directions and matrices. Provide your OSRM base URL and matrix limit. |
+| Places | `tripbinder-overpass` | OpenStreetMap restaurant and attraction searches and details. Provide an Overpass interpreter endpoint. |
+| Places | `tripbinder-wikidata` | Enrich an attraction using its Wikidata ID and a language code. |
+| Places | `tripbinder-google-places` | Restaurant and attraction searches and details using Google Places API (New). |
+
+For an application next to a checkout named `tripbinder`, add dependencies like:
+
+```toml
+[dependencies]
+tripbinder = { path = "../tripbinder" }
+tripbinder-airbnb = { path = "../tripbinder/crates/providers/lodging/airbnb" }
+tripbinder-google-maps = { path = "../tripbinder/crates/providers/routing/google-maps", features = ["routes"] }
+```
+
+Provider types are available at each crate root, for example
+`tripbinder_airbnb::Airbnb` or `tripbinder_google_maps::GoogleRoutes`.
+Google Routes and Google Places require an API key and billing. With the
+`routes` feature disabled, the Google Maps links work without an API key.
+
+Existing applications can keep using `tripbinder-providers` with its
+original features and import paths. That crate re-exports the standalone
+implementations.
 
 The async adapters use a caller-configured `reqwest::Client`. Use a client
 timeout and a descriptive user agent when calling public infrastructure.

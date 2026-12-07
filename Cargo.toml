@@ -14,5 +14,13 @@ serde_json = "1"
 thiserror = "2"
 
 [workspace]
-members = ["crates/*"]
+members = [
+    "crates/pdf",
+    "crates/providers",
+    "crates/providers/lodging/*",
+    "crates/providers/places/*",
+    "crates/providers/routing/*",
+    "crates/providers/support",
+    "crates/providers/transport/*",
+]
 resolver = "2"

@@ -1,28 +1,14 @@
 use reqwest::{RequestBuilder, StatusCode};
 use serde_json::Value;
-#[cfg(any(
-    feature = "osrm",
-    feature = "overpass",
-    feature = "google-maps",
-    feature = "google-places"
-))]
 use tripbinder::journey::Coordinates;
 use tripbinder::sources::SourceError;
-#[cfg(any(feature = "osrm", feature = "overpass", feature = "wikidata"))]
 use url::Url;
 
-#[cfg(any(
-    feature = "overpass",
-    feature = "wikidata",
-    feature = "google-maps",
-    feature = "google-places"
-))]
-pub(crate) async fn json(request: RequestBuilder) -> Result<Value, SourceError> {
+pub async fn json(request: RequestBuilder) -> Result<Value, SourceError> {
     json_response(request, false).await
 }
 
-#[cfg(feature = "osrm")]
-pub(crate) async fn json_with_bad_request(request: RequestBuilder) -> Result<Value, SourceError> {
+pub async fn json_with_bad_request(request: RequestBuilder) -> Result<Value, SourceError> {
     json_response(request, true).await
 }
 
@@ -63,13 +49,7 @@ async fn json_response(
     }
 }
 
-#[cfg(any(
-    feature = "osrm",
-    feature = "overpass",
-    feature = "google-maps",
-    feature = "google-places"
-))]
-pub(crate) fn coordinates<'a>(
+pub fn coordinates<'a>(
     points: impl IntoIterator<Item = &'a Coordinates>,
 ) -> Result<(), SourceError> {
     if points.into_iter().all(|point| point.is_valid()) {
@@ -79,8 +59,7 @@ pub(crate) fn coordinates<'a>(
     }
 }
 
-#[cfg(any(feature = "osrm", feature = "overpass", feature = "wikidata"))]
-pub(crate) fn endpoint(value: &str) -> Result<Url, SourceError> {
+pub fn endpoint(value: &str) -> Result<Url, SourceError> {
     let url =
         Url::parse(value).map_err(|_| SourceError::InvalidRequest("invalid endpoint".into()))?;
     if !matches!(url.scheme(), "https" | "http") || url.host().is_none() {
@@ -91,6 +70,6 @@ pub(crate) fn endpoint(value: &str) -> Result<Url, SourceError> {
     Ok(url)
 }
 
-pub(crate) fn malformed() -> SourceError {
+pub fn malformed() -> SourceError {
     SourceError::Upstream("unexpected provider response".into())
 }

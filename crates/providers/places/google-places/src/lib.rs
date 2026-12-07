@@ -8,7 +8,7 @@ use tripbinder::{
     },
 };
 
-use crate::http::{coordinates, json, malformed};
+use tripbinder_provider_support::http::{coordinates, json, malformed};
 
 const BASE: &str = "https://places.googleapis.com/v1/places";
 const FIELDS: &str =

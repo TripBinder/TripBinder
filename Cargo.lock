@@ -1189,6 +1189,87 @@ dependencies = [
 ]
 
 [[package]]
+name = "tripbinder-airbnb"
+version = "0.1.0"
+dependencies = [
+ "tripbinder",
+ "tripbinder-provider-support",
+ "url",
+]
+
+[[package]]
+name = "tripbinder-booking"
+version = "0.1.0"
+dependencies = [
+ "tripbinder",
+ "tripbinder-provider-support",
+ "url",
+]
+
+[[package]]
+name = "tripbinder-deutsche-bahn"
+version = "0.1.0"
+dependencies = [
+ "tripbinder",
+ "tripbinder-provider-support",
+ "url",
+]
+
+[[package]]
+name = "tripbinder-google-flights"
+version = "0.1.0"
+dependencies = [
+ "tripbinder",
+ "tripbinder-provider-support",
+ "url",
+]
+
+[[package]]
+name = "tripbinder-google-maps"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "reqwest",
+ "serde_json",
+ "tripbinder",
+ "tripbinder-provider-support",
+ "url",
+]
+
+[[package]]
+name = "tripbinder-google-places"
+version = "0.1.0"
+dependencies = [
+ "reqwest",
+ "serde_json",
+ "tripbinder",
+ "tripbinder-provider-support",
+]
+
+[[package]]
+name = "tripbinder-osrm"
+version = "0.1.0"
+dependencies = [
+ "reqwest",
+ "serde_json",
+ "tokio",
+ "tripbinder",
+ "tripbinder-provider-support",
+ "url",
+]
+
+[[package]]
+name = "tripbinder-overpass"
+version = "0.1.0"
+dependencies = [
+ "reqwest",
+ "serde_json",
+ "tripbinder",
+ "tripbinder-provider-support",
+ "url",
+]
+
+[[package]]
 name = "tripbinder-pdf"
 version = "0.1.0"
 dependencies = [
@@ -1201,14 +1282,40 @@ dependencies = [
 ]
 
 [[package]]
+name = "tripbinder-provider-support"
+version = "0.1.0"
+dependencies = [
+ "reqwest",
+ "serde_json",
+ "tripbinder",
+ "url",
+]
+
+[[package]]
 name = "tripbinder-providers"
 version = "0.1.0"
 dependencies = [
  "chrono",
- "reqwest",
- "serde_json",
- "tokio",
  "tripbinder",
+ "tripbinder-airbnb",
+ "tripbinder-booking",
+ "tripbinder-deutsche-bahn",
+ "tripbinder-google-flights",
+ "tripbinder-google-maps",
+ "tripbinder-google-places",
+ "tripbinder-osrm",
+ "tripbinder-overpass",
+ "tripbinder-wikidata",
+ "url",
+]
+
+[[package]]
+name = "tripbinder-wikidata"
+version = "0.1.0"
+dependencies = [
+ "reqwest",
+ "tripbinder",
+ "tripbinder-provider-support",
  "url",
 ]
 

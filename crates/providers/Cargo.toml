@@ -6,21 +6,26 @@ rust-version = "1.88"
 
 [features]
 default = ["links"]
-links = []
-osrm = ["http"]
-overpass = ["http"]
-wikidata = ["http"]
-google-maps = ["http", "dep:chrono"]
-google-places = ["http"]
-http = ["dep:reqwest", "dep:serde_json"]
+links = ["dep:tripbinder-booking", "dep:tripbinder-airbnb", "dep:tripbinder-google-flights", "dep:tripbinder-deutsche-bahn", "dep:tripbinder-google-maps"]
+google-maps = ["http", "dep:tripbinder-google-maps", "tripbinder-google-maps/routes"]
+osrm = ["http", "dep:tripbinder-osrm"]
+overpass = ["http", "dep:tripbinder-overpass"]
+wikidata = ["http", "dep:tripbinder-wikidata"]
+google-places = ["http", "dep:tripbinder-google-places"]
+http = []
 
 [dependencies]
-tripbinder = { path = "../.." }
-url = "2"
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-native-roots"], optional = true }
-serde_json = { version = "1", optional = true }
-chrono = { version = "0.4", default-features = false, features = ["std"], optional = true }
+tripbinder-booking = { path = "lodging/booking", version = "0.1.0", optional = true }
+tripbinder-airbnb = { path = "lodging/airbnb", version = "0.1.0", optional = true }
+tripbinder-google-flights = { path = "transport/google-flights", version = "0.1.0", optional = true }
+tripbinder-deutsche-bahn = { path = "transport/deutsche-bahn", version = "0.1.0", optional = true }
+tripbinder-google-maps = { path = "routing/google-maps", version = "0.1.0", optional = true }
+tripbinder-osrm = { path = "routing/osrm", version = "0.1.0", optional = true }
+tripbinder-overpass = { path = "places/overpass", version = "0.1.0", optional = true }
+tripbinder-wikidata = { path = "places/wikidata", version = "0.1.0", optional = true }
+tripbinder-google-places = { path = "places/google-places", version = "0.1.0", optional = true }
 
 [dev-dependencies]
-tokio = { version = "1", features = ["rt", "net", "time"] }
+tripbinder = { path = "../..", version = "0.1.0" }
+url = "2"
 chrono = { version = "0.4", default-features = false, features = ["std"] }
